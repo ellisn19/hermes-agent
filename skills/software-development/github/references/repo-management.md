@@ -108,6 +108,8 @@ git clone https://github.com/$GH_USER/my-new-project.git
 cd my-new-project
 
 # -- OR -- push an existing local directory to the new repo
+# This only works if the repo was created WITHOUT auto_init or license_template:
+# those add an initial commit, and the push below is rejected ("fetch first").
 cd /path/to/existing/project
 git init
 git add .

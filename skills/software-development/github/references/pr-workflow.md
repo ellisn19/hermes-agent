@@ -280,18 +280,23 @@ gh pr merge --auto --squash --delete-branch
 ```bash
 PR_NUMBER=<number>
 
-# Merge the PR via API (squash)
-curl -s -X PUT \
+# Merge the PR via API (squash) and keep the response
+BRANCH=$(git branch --show-current)
+MERGE=$(curl -s -X PUT \
   -H "Authorization: token $GITHUB_TOKEN" \
   https://api.github.com/repos/$OWNER/$REPO/pulls/$PR_NUMBER/merge \
   -d "{
     \"merge_method\": \"squash\",
     \"commit_title\": \"feat: add user authentication (#$PR_NUMBER)\"
-  }"
+  }")
 
-# Delete the remote branch after merge
-BRANCH=$(git branch --show-current)
-git push origin --delete $BRANCH
+# Delete the remote branch only if GitHub reports the merge succeeded: deleting the
+# head branch of a refused merge closes the PR unmerged
+if echo "$MERGE" | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin).get("merged") else 1)'; then
+  git push origin --delete $BRANCH
+else
+  echo "Merge refused, branch kept: $MERGE" >&2
+fi
 
 # Switch back to main locally
 git checkout main && git pull origin main
