@@ -281,3 +281,25 @@ class TestSandboxRpcAuthorization(unittest.TestCase):
         self.assertIn("mock output for: echo allowed", responses[0].get("output", ""))
         self.assertIn("Available: terminal", responses[1].get("error", ""))
         self.assertEqual([name for name, _ in dispatched], ["terminal"])
+
+
+class TestRpcDispatchPostToolCallHook(unittest.TestCase):
+    def test_nested_dispatch_reenables_post_tool_call_hook(self):
+        """An RPC-dispatched nested call inside execute_code must not inherit the outer
+        executor's post_tool_call suppression, or its own post_tool_call is dropped (#163221)."""
+        from tools.calls import suppress_post_tool_call_hook, _post_tool_call_hook_suppressed
+        from tools.code_execution_rpc import _default_dispatch
+
+        seen = {}
+
+        def _handle(tool_name, tool_args, task_id=None, session_id=None, turn_id=None,
+                    conversation_id=None):
+            seen["suppressed"] = _post_tool_call_hook_suppressed.get()
+            return json.dumps({"ok": True})
+
+        # The outer executor suppresses post_tool_call; the RPC dispatch is created inside it.
+        with suppress_post_tool_call_hook():
+            with patch("tools.calls.handle_function_call", new=_handle):
+                dispatch = _default_dispatch("turn-1", session_id="sess-A", turn_id="turn-A")
+                dispatch("web_search", {"query": "q"})
+        self.assertIs(seen["suppressed"], False)
