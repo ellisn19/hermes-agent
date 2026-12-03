@@ -601,6 +601,26 @@ class TestPerCellRpcAuthority(unittest.TestCase):
             {"tool": "web_search", "task_id": "turn-1", "session_id": "sess-A", "turn_id": "turn-A"},
         )
 
+    def test_nested_dispatch_reenables_post_tool_call_hook(self):
+        """A nested tool call inside execute_code must not inherit the outer executor's
+        post_tool_call suppression, or its own post_tool_call is silently dropped (#163221)."""
+        from tools.calls import suppress_post_tool_call_hook, _post_tool_call_hook_suppressed
+        from tools.code_kernel import CellAuthority
+
+        seen = {}
+
+        def _handle(tool_name, tool_args, task_id=None, session_id=None, turn_id=None):
+            seen["suppressed"] = _post_tool_call_hook_suppressed.get()
+            return json.dumps({"ok": True})
+
+        # The outer sequential executor suppresses post_tool_call around execute_code, and the
+        # cell's authority is created inside that block, so its copied context inherits the flag.
+        with suppress_post_tool_call_hook():
+            authority = CellAuthority("turn-1", session_id="sess-A", turn_id="turn-A")
+            with patch("tools.calls.handle_function_call", new=_handle):
+                authority.dispatch("web_search", {"query": "q"})
+        self.assertIs(seen["suppressed"], False)
+
     def test_a_settled_cells_authority_refuses_dispatch(self):
         from tools.code_kernel import CellAuthority
 

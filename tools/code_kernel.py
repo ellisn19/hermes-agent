@@ -298,7 +298,7 @@ class CellAuthority:
         return self.ctx.run(self._invoke, tool_name, tool_args)
 
     def _invoke(self, tool_name: str, tool_args: dict) -> str:
-        from tools.calls import handle_function_call
+        from tools.calls import handle_function_call, suppress_post_tool_call_hook
         from tools.file_tools_read_tracking import programmatic_file_read
         previous = None
         if self._callbacks:
@@ -316,7 +316,7 @@ class CellAuthority:
                 identity["turn_id"] = self.turn_id
             if self.conversation_id is not None:
                 identity["conversation_id"] = self.conversation_id
-            with programmatic_file_read():
+            with programmatic_file_read(), suppress_post_tool_call_hook(False):
                 return handle_function_call(tool_name, tool_args, task_id=self.task_id, **identity)
         finally:
             if previous is not None:
